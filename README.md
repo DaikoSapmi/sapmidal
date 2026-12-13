@@ -43,4 +43,4 @@ Første oppstart tar 5–10 sekunder mens nyhetene hentes. For å stoppe contain
 
 ## Kiosk-visning
 
-`kiosk.html` er en fullskjerm-visning bygget for skjermer og tabletter: de 20 siste nyhetene vises én og én, hver i 20 sekunder, med stor og godt lesbar tekst. Åpne `http://<server>:8000/kiosk.html` og trykk F11 for fullskjerm. Klikk eller piltastene hopper til forrige/neste nyhet, og visningen loader seg på nytt hver time.
+`kiosk.html` er en fullskjerm-visning bygget for skjermer og tabletter: de 20 siste nyhetene vises én og én, hver i 30 sekunder, med stor og godt lesbar tekst. Åpne `http://<server>:8000/kiosk.html` og trykk F11 for fullskjerm. Klikk eller piltastene hopper til forrige/neste nyhet, og visningen loader seg på nytt hver time.

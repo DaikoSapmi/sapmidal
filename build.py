@@ -176,7 +176,7 @@ def card(i):
 </a>'''
 
 def kiosk_page(items, now):
-    """Fullskjerm-kioskvisning: de 20 siste nyhetene, én om gangen, 20 sek/stykke."""
+    """Fullskjerm-kioskvisning: de 20 siste nyhetene, én om gangen, 30 sek/stykke."""
     data = json.dumps([{"t": i["title"], "l": i["link"], "d": i.get("desc", ""),
                         "i": i.get("img", ""), "s": i["source"], "p": i["published"]} for i in items],
                       ensure_ascii=False)
@@ -212,7 +212,7 @@ def kiosk_page(items, now):
   .counter {{ text-align:right; color:var(--muted); font-size:clamp(.9rem,1.6vw,1.3rem); margin-bottom:8px; }}
   .progress {{ height:8px; background:#232a35; border-radius:99px; overflow:hidden; }}
   .progress > div {{ height:100%; width:0; background:var(--accent); border-radius:99px; }}
-  .progress > div.run {{ width:100%; transition:width 20s linear; }}
+  .progress > div.run {{ width:100%; transition:width 30s linear; }}
   @media (max-aspect-ratio:1/1) {{ .slide.with-img {{ flex-direction:column; }} .slide-img {{ width:100%; height:38vh; }} .slide-text {{ padding:24px 6vw 110px; }} }}
   @media (max-width:820px) {{ .kiosk-headline {{ font-size:clamp(1.7rem,6vw,2.6rem); }} .kiosk-ingress {{ font-size:clamp(1.15rem,3.6vw,1.5rem); }} .kiosk-meta {{ font-size:clamp(.95rem,2.8vw,1.15rem); }} }}
 </style>
@@ -223,7 +223,7 @@ def kiosk_page(items, now):
 <div class="bottom"><div class="counter" id="counter"></div><div class="progress"><div id="bar"></div></div></div>
 <script>
 const SAKER = {data};
-const SEK = 20;
+const SEK = 30;
 const slidesEl = document.getElementById('slides');
 let idx = 0, timer = null;
 SAKER.forEach((s, n) => {{
