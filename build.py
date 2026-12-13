@@ -187,11 +187,14 @@ def kiosk_page(items, now):
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="refresh" content="3600">
 <title>Sápmi dál – kiosk</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
   :root {{ --bg:#0e1116; --text:#f2f5fa; --muted:#aab4c2; --accent:#c31e2a; }}
   * {{ box-sizing:border-box; }}
   html, body {{ height:100%; }}
-  body {{ margin:0; font-family:-apple-system,'Segoe UI',Roboto,Arial,sans-serif; background:var(--bg); color:var(--text); overflow:hidden; cursor:none; }}
+  body {{ margin:0; font-family:'IBM Plex Sans',-apple-system,'Segoe UI',Roboto,Arial,sans-serif; background:var(--bg); color:var(--text); overflow:hidden; cursor:none; }}
   .topbar {{ position:fixed; top:0; left:0; right:0; display:flex; justify-content:space-between; align-items:center; padding:18px 32px; font-size:clamp(1rem,2vw,1.6rem); color:var(--muted); z-index:5; }}
   .topbar b {{ color:var(--text); font-weight:700; }}
   .topbar b span {{ color:var(--accent); }}
@@ -202,15 +205,16 @@ def kiosk_page(items, now):
   .slide-text {{ flex:1; display:flex; flex-direction:column; justify-content:center; padding:80px 6vw 90px; gap:2.2vh; overflow:hidden; }}
   .badge {{ align-self:flex-start; padding:6px 20px; border-radius:99px; font-weight:700; font-size:clamp(1rem,2vw,1.7rem); color:#fff; }}
   .badge-ávvir {{ background:#1f7a4d; }} .badge-ságat {{ background:#b3541e; }} .badge-yle {{ background:#2568b3; }} .badge-nrk {{ background:#c31e2a; }} .badge-sr {{ background:#6d3fb3; }}
-  h1 {{ margin:0; font-size:clamp(2rem,4.6vw,4.4rem); line-height:1.15; font-weight:800; }}
-  .desc {{ margin:0; color:#e9eef5; font-weight:600; font-size:clamp(1.3rem,2.6vw,2.4rem); line-height:1.45; max-height:38vh; overflow:hidden; }}
-  time {{ color:var(--muted); font-size:clamp(1rem,1.8vw,1.5rem); }}
+  .kiosk-headline {{ font-family:'IBM Plex Sans',sans-serif; font-weight:700; font-size:3.7vw; line-height:1.12; letter-spacing:-.015em; color:#FFFFFF; margin:0 0 .55em; }}
+  .kiosk-ingress {{ font-family:'IBM Plex Sans',sans-serif; font-weight:500; font-size:2.2vw; line-height:1.42; letter-spacing:.012em; color:rgba(255,255,255,.90); max-width:42ch; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }}
+  .kiosk-meta {{ font-family:'IBM Plex Sans',sans-serif; font-weight:500; font-size:1.3vw; color:rgba(255,255,255,.65); }}
   .bottom {{ position:fixed; bottom:0; left:0; right:0; padding:14px 32px 18px; z-index:5; }}
   .counter {{ text-align:right; color:var(--muted); font-size:clamp(.9rem,1.6vw,1.3rem); margin-bottom:8px; }}
   .progress {{ height:8px; background:#232a35; border-radius:99px; overflow:hidden; }}
   .progress > div {{ height:100%; width:0; background:var(--accent); border-radius:99px; }}
   .progress > div.run {{ width:100%; transition:width 20s linear; }}
   @media (max-aspect-ratio:1/1) {{ .slide.with-img {{ flex-direction:column; }} .slide-img {{ width:100%; height:38vh; }} .slide-text {{ padding:24px 6vw 110px; }} }}
+  @media (max-width:820px) {{ .kiosk-headline {{ font-size:clamp(1.7rem,6vw,2.6rem); }} .kiosk-ingress {{ font-size:clamp(1.15rem,3.6vw,1.5rem); -webkit-line-clamp:4; }} .kiosk-meta {{ font-size:clamp(.95rem,2.8vw,1.15rem); }} }}
 </style>
 </head>
 <body>
@@ -230,8 +234,8 @@ SAKER.forEach((s, n) => {{
   el.innerHTML =
     (s.i ? `<img class="slide-img" src="${{s.i.replace(/"/g, '&quot;')}}" alt="" onerror="this.remove()">` : '') +
     `<div class="slide-text"><span class="badge badge-${{badgeKey}}">${{s.s}}</span>` +
-    `<h1>${{s.t.replace(/</g, '&lt;')}}</h1><p class="desc">${{(s.d || '').replace(/</g, '&lt;')}}</p>` +
-    `<time>${{dt.toLocaleString('nb-NO', {{dateStyle:'short', timeStyle:'short'}})}}</time></div>`;
+    `<h1 class="kiosk-headline">${{s.t.replace(/</g, '&lt;')}}</h1><p class="kiosk-ingress">${{(s.d || '').replace(/</g, '&lt;')}}</p>` +
+    `<div class="kiosk-meta">${{dt.toLocaleString('nb-NO', {{dateStyle:'short', timeStyle:'short'}})}}</div></div>`;
   slidesEl.appendChild(el);
 }});
 const slides = slidesEl.children;
