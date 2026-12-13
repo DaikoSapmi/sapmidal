@@ -1,0 +1,256 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""Henter RSS/nyheter fra samiske redaksjoner, sortert kronologisk, og bygger
+ferdig HTML (index.html) og JSON (nyheter.json)."""
+import re, html, json, os, sys, time
+import urllib.request
+import xml.etree.ElementTree as ET
+from email.utils import parsedate_to_datetime
+from datetime import datetime, timezone
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+OUT_DIR = os.environ.get("OUTPUT_DIR", HERE)
+os.makedirs(OUT_DIR, exist_ok=True)
+OUT = os.path.join(OUT_DIR, "index.html")
+OUT_JSON = os.path.join(OUT_DIR, "nyheter.json")
+UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64; rv:124.0) Gecko/20100101 Firefox/124.0",
+      "Accept": "application/rss+xml, application/xml, text/html, */*"}
+
+def get(url, timeout=20):
+    req = urllib.request.Request(url, headers=UA)
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.read()
+
+def parse_rss(data):
+    ns = {"media": "http://search.yahoo.com/mrss/", "content": "http://purl.org/rss/1.0/modules/content/",
+          "dc": "http://purl.org/dc/elements/1.1/", "atom": "http://www.w3.org/2005/Atom"}
+    root = ET.fromstring(data)
+    items = []
+    for it in root.iter("item"):
+        def tag(t):
+            e = it.find(t, ns)
+            return e.text.strip() if e is not None and e.text else ""
+        title = tag("title")
+        link = tag("link")
+        desc = re.sub(r"<[^>]+>", "", tag("description"))
+        pub = tag("pubDate")
+        img = ""
+        mc = it.find("media:content", ns)
+        if mc is not None:
+            img = mc.get("url", "")
+        if not img:
+            enc = it.find("enclosure")
+            if enc is not None and (enc.get("type", "").startswith("image")):
+                img = enc.get("url", "")
+        if not img:
+            ce = tag("content:encoded")
+            m = re.search(r'<img[^>]+src="(https?://[^"]+)"', ce)
+            if m:
+                img = m.group(1)
+        try:
+            dt = parsedate_to_datetime(pub)
+        except Exception:
+            dt = None
+        items.append({"title": title, "link": link, "desc": desc[:300], "img": img, "dt": dt})
+    return items
+
+def fetch_avvir():
+    items = parse_rss(get("https://www.avvir.no/feed/"))
+    for i in items:
+        i["source"] = "Ávvir"
+        i["link"] = i["link"].replace("#plus", "")
+        i["url_home"] = "https://www.avvir.no"
+    return items
+
+def fetch_sagat():
+    items = parse_rss(get("https://sagat.no/rss"))
+    items = items[:20]  # maks 20 saker fra Ságat
+    for i in items:
+        i["source"] = "Ságat"
+        i["url_home"] = "https://www.sagat.no"
+    return items
+
+def fetch_yle():
+    items = parse_rss(get("https://yle.fi/rss/sapmi"))
+    for i in items:
+        i["source"] = "Yle Sápmi"
+        i["url_home"] = "https://yle.fi/sapmi"
+        i["link"] = re.sub(r"\?origin=rss$", "", i["link"])
+    # Yle-RSS har ingen bilder: hent og:image fraartsikkelkensider (maks 12)
+    n = 0
+    for i in items:
+        if n >= 12:
+            break
+        try:
+            page = get(i["link"], timeout=12).decode("utf-8", "ignore")
+            m = re.search(r'<meta[^>]+property="og:image"[^>]+content="([^"]+)"', page) or \
+                re.search(r'<meta[^>]+content="([^"]+)"[^>]+property="og:image"', page)
+            if m:
+                i["img"] = m.group(1)
+                n += 1
+        except Exception:
+            pass
+        time.sleep(0.3)
+    return items
+
+def fetch_nrk():
+    """NRK Sápmi har ingen RSS - skrap forsiden (bulletiner med dato, tittel, lenke og bilde)."""
+    page = get("https://www.nrk.no/sapmi/nyheter").decode("utf-8", "ignore")
+    items = []
+    for block in re.split(r"(?=<article )", page)[1:]:
+        t = re.search(r'datetime="([^"]+)"', block)
+        h = re.search(r'<h2[^>]*>(.*?)</h2>', block, re.S)
+        a = re.search(r'href="(https://www\.nrk\.no/[^"]*1\.18\d+)"', block)
+        img = re.search(r'(https://gfx\.nrk\.no/[^"\s\\]+)', block)
+        p = re.search(r'<p>([^<]{40,400})</p>', block)
+        if not (t and h and a):
+            continue
+        try:
+            dt = datetime.fromisoformat(t.group(1))
+        except Exception:
+            continue
+        title = re.sub(r"<[^>]+>", "", h.group(1)).strip()
+        items.append({"title": title, "link": a.group(1),
+                      "desc": re.sub(r"\s+", " ", p.group(1)).strip()[:300] if p else "",
+                      "img": img.group(1) if img else "", "dt": dt,
+                      "source": "NRK Sápmi", "url_home": "https://www.nrk.no/sapmi/"})
+    return items
+
+def parse_atom(data):
+    """Parser et Atom-feed (SR API-et leverer Atom, ikke RSS)."""
+    ns = {"a": "http://www.w3.org/2005/Atom"}
+    root = ET.fromstring(data)
+    items = []
+    for e in root.findall("a:entry", ns):
+        def tag(t):
+            el = e.find(t, ns)
+            return el.text.strip() if el is not None and el.text else ""
+        title = tag("a:title")
+        link_el = e.find("a:link", ns)
+        link = link_el.get("href", "") if link_el is not None else ""
+        desc = re.sub(r"<[^>]+>", "", tag("a:summary"))
+        desc = re.sub(r"\s+", " ", desc).strip()
+        content = tag("a:content")
+        img = ""
+        m = re.search(r'<img[^>]+src="(https?://[^"]+)"', content)
+        if m:
+            img = m.group(1)
+        pub = tag("a:published") or tag("a:updated")
+        try:
+            dt = datetime.fromisoformat(pub)
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+        except Exception:
+            dt = None
+        items.append({"title": title, "link": link, "desc": desc[:300], "img": img, "dt": dt})
+    return items
+
+def fetch_sr():
+    """SR Sameradion (program 2327) via SR sitt åpne API-feed (Atom)."""
+    items = parse_atom(get("https://api.sr.se/api/rss/program/2327"))
+    for i in items:
+        i["source"] = "SR"
+        i["url_home"] = "https://www.sverigesradio.se/sameradion"
+    return items
+
+SOURCES = [("Ávvir", fetch_avvir), ("Ságat", fetch_sagat), ("Yle Sápmi", fetch_yle),
+           ("NRK Sápmi", fetch_nrk), ("SR", fetch_sr)]
+
+def esc(s):
+    return html.escape(s or "", quote=True)
+
+def card(i):
+    dt = i["dt"]
+    local = dt.astimezone()
+    tstr = local.strftime("%d.%m.%Y kl. %H:%M")
+    iso = dt.isoformat()
+    img = f'<img class="card-img" src="{esc(i["img"])}" alt="" loading="lazy" onerror="this.closest(\'.card\').classList.add(\'no-img\');this.remove()">' if i.get("img") else ""
+    return f'''<a class="card" href="{esc(i["link"])}" target="_blank" rel="noopener">
+  {img}
+  <div class="card-body">
+    <div class="meta"><span class="badge badge-{esc(i["source"].split()[0].lower())}">{esc(i["source"])}</span><time datetime="{iso}">{tstr}</time></div>
+    <h2>{esc(i["title"])}</h2>
+    <p>{esc(i.get("desc",""))}</p>
+  </div>
+</a>'''
+
+def build():
+    all_items, status = [], []
+    for name, fn in SOURCES:
+        try:
+            items = fn()
+            if items is None:
+                status.append((name, 0, "blokkert (403)"))
+                continue
+            all_items.extend(items)
+            status.append((name, len(items), ""))
+        except Exception as e:
+            status.append((name, 0, str(e)[:80]))
+    all_items = [i for i in all_items if i.get("dt")]
+    all_items.sort(key=lambda i: i["dt"], reverse=True)
+
+    now = datetime.now().astimezone().strftime("%d.%m.%Y %H:%M")
+    counts = " · ".join(f"<b>{esc(n)}</b>: {c}" + (f" <span class='warn'>({esc(s)})</span>" if s else "") for n, c, s in status)
+    cards = "\n".join(card(i) for i in all_items)
+    page = f'''<!doctype html>
+<html lang="se">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="refresh" content="900">
+<title>Sápmi dál – samske nyheter</title>
+<style>
+  :root {{ --bg:#0e1116; --card:#161b23; --text:#e6e9ef; --muted:#9aa4b2; --accent:#c31e2a; }}
+  * {{ box-sizing:border-box; }}
+  body {{ margin:0; font-family:-apple-system,'Segoe UI',Roboto,Arial,sans-serif; background:var(--bg); color:var(--text); }}
+  header {{ padding:28px 20px 18px; text-align:center; background:linear-gradient(180deg,#141922,#0e1116); border-bottom:1px solid #232a35; }}
+  header h1 {{ margin:0; font-size:1.9rem; letter-spacing:.5px; }}
+  header h1 span {{ color:var(--accent); }}
+  header p {{ margin:6px 0 0; color:var(--muted); font-size:.9rem; }}
+  .counts {{ margin-top:10px; font-size:.8rem; color:var(--muted); }}
+  .warn {{ color:#e0a13c; }}
+  main {{ max-width:900px; margin:0 auto; padding:18px 14px 60px; display:grid; gap:16px; }}
+  .card {{ display:flex; background:var(--card); border:1px solid #232a35; border-radius:14px; overflow:hidden; text-decoration:none; color:inherit; transition:transform .12s, border-color .12s; }}
+  .card:hover {{ transform:translateY(-2px); border-color:#3a4453; }}
+  .card.no-img {{ display:block; }}
+  .card-img {{ width:220px; min-height:150px; object-fit:cover; object-position:center; flex-shrink:0; }}
+  .card-body {{ padding:14px 18px; }}
+  .meta {{ display:flex; gap:10px; align-items:center; font-size:.78rem; color:var(--muted); margin-bottom:6px; }}
+  .badge {{ padding:2px 9px; border-radius:99px; font-weight:600; font-size:.72rem; color:#fff; }}
+  .badge-ávvir {{ background:#1f7a4d; }}
+  .badge-ságat {{ background:#b3541e; }}
+  .badge-yle {{ background:#2568b3; }}
+  .badge-nrk {{ background:#c31e2a; }}
+  .badge-sr {{ background:#6d3fb3; }}
+  h2 {{ margin:0 0 6px; font-size:1.08rem; line-height:1.35; }}
+  .card p {{ margin:0; color:var(--muted); font-size:.88rem; line-height:1.45; }}
+  footer {{ text-align:center; color:var(--muted); font-size:.78rem; padding:0 0 30px; }}
+  @media (max-width:640px) {{ .card {{ flex-direction:column; }} .card-img {{ width:100%; height:auto; max-height:70vw; object-fit:cover; object-position:center; min-height:0; }} }}
+</style>
+</head>
+<body>
+<header>
+  <h1>Sápmi <span>dál</span></h1>
+  <p>Samske nyheter fra Ávvir, Ságat, NRK Sápmi, Yle Sápmi og SR – samlet kronologisk</p>
+  <div class="counts">{counts} · oppdatert {now}</div>
+</header>
+<main>
+{cards}
+</main>
+<footer>Lenkene fører til originalartiklene. Bygd lokalt fra åpne RSS-strømmer.</footer>
+</body>
+</html>'''
+    with open(OUT, "w", encoding="utf-8") as f:
+        f.write(page)
+    json_items = [{"title": i["title"], "link": i["link"], "desc": i.get("desc", ""),
+                   "img": i.get("img", ""), "source": i["source"],
+                   "published": i["dt"].astimezone().isoformat()} for i in all_items]
+    with open(OUT_JSON, "w", encoding="utf-8") as f:
+        json.dump({"oppdatert": now, "kilder": [{"navn": n, "antall": c, "feil": s} for n, c, s in status],
+                   "saker": json_items}, f, ensure_ascii=False, indent=1)
+    print(f"Bygget {len(all_items)} saker -> {OUT} og {OUT_JSON}")
+    for n, c, s in status:
+        print(f"  {n}: {c}" + (f"  ({s})" if s else ""))
+
+if __name__ == "__main__":
+    build()
