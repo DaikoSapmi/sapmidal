@@ -1,0 +1,9 @@
+services:
+  sapmidal:
+    build: .
+    container_name: sapmidal
+    restart: unless-stopped
+    ports: ["${SAPMIDAL_BIND:-8000}:8000"]
+    environment:
+      REFRESH_INTERVAL: "${REFRESH_INTERVAL:-1800}"
+      TZ: Europe/Oslo

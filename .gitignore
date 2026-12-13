@@ -1,0 +1,7 @@
+index.html
+nyheter.json
+.env
+docker-compose.override.yml
+__pycache__/
+*.pyc
+.DS_Store
