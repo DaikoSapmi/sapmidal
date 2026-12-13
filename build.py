@@ -52,7 +52,7 @@ def parse_rss(data):
             dt = parsedate_to_datetime(pub)
         except Exception:
             dt = None
-        items.append({"title": title, "link": link, "desc": desc[:300], "img": img, "dt": dt})
+        items.append({"title": title, "link": link, "desc": desc[:700], "img": img, "dt": dt})
     return items
 
 def fetch_avvir():
@@ -112,7 +112,7 @@ def fetch_nrk():
             continue
         title = re.sub(r"<[^>]+>", "", h.group(1)).strip()
         items.append({"title": title, "link": a.group(1),
-                      "desc": re.sub(r"\s+", " ", p.group(1)).strip()[:300] if p else "",
+                      "desc": re.sub(r"\s+", " ", p.group(1)).strip()[:700] if p else "",
                       "img": img.group(1) if img else "", "dt": dt,
                       "source": "NRK Sápmi", "url_home": "https://www.nrk.no/sapmi/"})
     return items
@@ -143,7 +143,7 @@ def parse_atom(data):
                 dt = dt.replace(tzinfo=timezone.utc)
         except Exception:
             dt = None
-        items.append({"title": title, "link": link, "desc": desc[:300], "img": img, "dt": dt})
+        items.append({"title": title, "link": link, "desc": desc[:700], "img": img, "dt": dt})
     return items
 
 def fetch_sr():
@@ -206,7 +206,7 @@ def kiosk_page(items, now):
   .badge {{ align-self:flex-start; padding:6px 20px; border-radius:99px; font-weight:700; font-size:clamp(1rem,2vw,1.7rem); color:#fff; }}
   .badge-ávvir {{ background:#1f7a4d; }} .badge-ságat {{ background:#b3541e; }} .badge-yle {{ background:#2568b3; }} .badge-nrk {{ background:#c31e2a; }} .badge-sr {{ background:#6d3fb3; }}
   .kiosk-headline {{ font-family:'IBM Plex Sans',sans-serif; font-weight:700; font-size:3.7vw; line-height:1.12; letter-spacing:-.015em; color:#FFFFFF; margin:0 0 .55em; }}
-  .kiosk-ingress {{ font-family:'IBM Plex Sans',sans-serif; font-weight:500; font-size:2.2vw; line-height:1.42; letter-spacing:.012em; color:rgba(255,255,255,.90); max-width:42ch; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }}
+  .kiosk-ingress {{ font-family:'IBM Plex Sans',sans-serif; font-weight:500; font-size:2.2vw; line-height:1.42; letter-spacing:.012em; color:rgba(255,255,255,.90); max-width:42ch; overflow-wrap:break-word; }}
   .kiosk-meta {{ font-family:'IBM Plex Sans',sans-serif; font-weight:500; font-size:1.3vw; color:rgba(255,255,255,.65); }}
   .bottom {{ position:fixed; bottom:0; left:0; right:0; padding:14px 32px 18px; z-index:5; }}
   .counter {{ text-align:right; color:var(--muted); font-size:clamp(.9rem,1.6vw,1.3rem); margin-bottom:8px; }}
@@ -214,7 +214,7 @@ def kiosk_page(items, now):
   .progress > div {{ height:100%; width:0; background:var(--accent); border-radius:99px; }}
   .progress > div.run {{ width:100%; transition:width 20s linear; }}
   @media (max-aspect-ratio:1/1) {{ .slide.with-img {{ flex-direction:column; }} .slide-img {{ width:100%; height:38vh; }} .slide-text {{ padding:24px 6vw 110px; }} }}
-  @media (max-width:820px) {{ .kiosk-headline {{ font-size:clamp(1.7rem,6vw,2.6rem); }} .kiosk-ingress {{ font-size:clamp(1.15rem,3.6vw,1.5rem); -webkit-line-clamp:4; }} .kiosk-meta {{ font-size:clamp(.95rem,2.8vw,1.15rem); }} }}
+  @media (max-width:820px) {{ .kiosk-headline {{ font-size:clamp(1.7rem,6vw,2.6rem); }} .kiosk-ingress {{ font-size:clamp(1.15rem,3.6vw,1.5rem); }} .kiosk-meta {{ font-size:clamp(.95rem,2.8vw,1.15rem); }} }}
 </style>
 </head>
 <body>
@@ -239,6 +239,19 @@ SAKER.forEach((s, n) => {{
   slidesEl.appendChild(el);
 }});
 const slides = slidesEl.children;
+function fit(el) {{
+  const ing = el.querySelector('.kiosk-ingress');
+  if (!ing) return;
+  ing.style.fontSize = '';
+  let size = parseFloat(getComputedStyle(ing).fontSize);
+  while (el.scrollHeight > el.clientHeight + 2 && size > 13) {{
+    size *= 0.95;
+    ing.style.fontSize = size + 'px';
+  }}
+}}
+function fitAll() {{ for (const el of slides) fit(el); }}
+window.addEventListener('resize', fitAll);
+window.addEventListener('load', () => setTimeout(fitAll, 200));
 function show(n) {{
   idx = (n + SAKER.length) % SAKER.length;
   for (let k = 0; k < slides.length; k++) slides[k].classList.toggle('active', k === idx);
