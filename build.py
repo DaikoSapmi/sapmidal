@@ -203,7 +203,7 @@ def kiosk_page(items, now):
   .badge {{ align-self:flex-start; padding:6px 20px; border-radius:99px; font-weight:700; font-size:clamp(1rem,2vw,1.7rem); color:#fff; }}
   .badge-ávvir {{ background:#1f7a4d; }} .badge-ságat {{ background:#b3541e; }} .badge-yle {{ background:#2568b3; }} .badge-nrk {{ background:#c31e2a; }} .badge-sr {{ background:#6d3fb3; }}
   h1 {{ margin:0; font-size:clamp(2rem,4.6vw,4.4rem); line-height:1.15; font-weight:800; }}
-  .desc {{ margin:0; color:var(--muted); font-size:clamp(1.3rem,2.6vw,2.4rem); line-height:1.4; max-height:38vh; overflow:hidden; }}
+  .desc {{ margin:0; color:#e9eef5; font-weight:600; font-size:clamp(1.3rem,2.6vw,2.4rem); line-height:1.45; max-height:38vh; overflow:hidden; }}
   time {{ color:var(--muted); font-size:clamp(1rem,1.8vw,1.5rem); }}
   .bottom {{ position:fixed; bottom:0; left:0; right:0; padding:14px 32px 18px; z-index:5; }}
   .counter {{ text-align:right; color:var(--muted); font-size:clamp(.9rem,1.6vw,1.3rem); margin-bottom:8px; }}
