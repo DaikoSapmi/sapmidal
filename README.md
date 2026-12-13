@@ -40,3 +40,7 @@ Når containeren har startet, åpner du nettsiden i nettleseren på:
 Første oppstart tar 5–10 sekunder mens nyhetene hentes. For å stoppe containeren igjen kjører du:
 
     docker compose down
+
+## Kiosk-visning
+
+`kiosk.html` er en fullskjerm-visning bygget for skjermer og tabletter: de 20 siste nyhetene vises én og én, hver i 20 sekunder, med stor og godt lesbar tekst. Åpne `http://<server>:8000/kiosk.html` og trykk F11 for fullskjerm. Klikk eller piltastene hopper til forrige/neste nyhet, og visningen loader seg på nytt hver time.
