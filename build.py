@@ -13,6 +13,7 @@ OUT_DIR = os.environ.get("OUTPUT_DIR", HERE)
 os.makedirs(OUT_DIR, exist_ok=True)
 OUT = os.path.join(OUT_DIR, "index.html")
 OUT_JSON = os.path.join(OUT_DIR, "nyheter.json")
+OUT_KIOSK = os.path.join(OUT_DIR, "kiosk.html")
 UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64; rv:124.0) Gecko/20100101 Firefox/124.0",
       "Accept": "application/rss+xml, application/xml, text/html, */*"}
 
@@ -174,6 +175,89 @@ def card(i):
   </div>
 </a>'''
 
+def kiosk_page(items, now):
+    """Fullskjerm-kioskvisning: de 20 siste nyhetene, én om gangen, 20 sek/stykke."""
+    data = json.dumps([{"t": i["title"], "l": i["link"], "d": i.get("desc", ""),
+                        "i": i.get("img", ""), "s": i["source"], "p": i["published"]} for i in items],
+                      ensure_ascii=False)
+    return f'''<!doctype html>
+<html lang="se">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="refresh" content="3600">
+<title>Sápmi dál – kiosk</title>
+<style>
+  :root {{ --bg:#0e1116; --text:#f2f5fa; --muted:#aab4c2; --accent:#c31e2a; }}
+  * {{ box-sizing:border-box; }}
+  html, body {{ height:100%; }}
+  body {{ margin:0; font-family:-apple-system,'Segoe UI',Roboto,Arial,sans-serif; background:var(--bg); color:var(--text); overflow:hidden; cursor:none; }}
+  .topbar {{ position:fixed; top:0; left:0; right:0; display:flex; justify-content:space-between; align-items:center; padding:18px 32px; font-size:clamp(1rem,2vw,1.6rem); color:var(--muted); z-index:5; }}
+  .topbar b {{ color:var(--text); font-weight:700; }}
+  .topbar b span {{ color:var(--accent); }}
+  .slide {{ position:absolute; inset:0; display:flex; opacity:0; transition:opacity .6s ease; pointer-events:none; }}
+  .slide.active {{ opacity:1; }}
+  .slide.with-img {{ flex-direction:row; }}
+  .slide-img {{ width:42%; object-fit:cover; flex-shrink:0; }}
+  .slide-text {{ flex:1; display:flex; flex-direction:column; justify-content:center; padding:80px 6vw 90px; gap:2.2vh; overflow:hidden; }}
+  .badge {{ align-self:flex-start; padding:6px 20px; border-radius:99px; font-weight:700; font-size:clamp(1rem,2vw,1.7rem); color:#fff; }}
+  .badge-ávvir {{ background:#1f7a4d; }} .badge-ságat {{ background:#b3541e; }} .badge-yle {{ background:#2568b3; }} .badge-nrk {{ background:#c31e2a; }} .badge-sr {{ background:#6d3fb3; }}
+  h1 {{ margin:0; font-size:clamp(2rem,4.6vw,4.4rem); line-height:1.15; font-weight:800; }}
+  .desc {{ margin:0; color:var(--muted); font-size:clamp(1.3rem,2.6vw,2.4rem); line-height:1.4; max-height:38vh; overflow:hidden; }}
+  time {{ color:var(--muted); font-size:clamp(1rem,1.8vw,1.5rem); }}
+  .bottom {{ position:fixed; bottom:0; left:0; right:0; padding:14px 32px 18px; z-index:5; }}
+  .counter {{ text-align:right; color:var(--muted); font-size:clamp(.9rem,1.6vw,1.3rem); margin-bottom:8px; }}
+  .progress {{ height:8px; background:#232a35; border-radius:99px; overflow:hidden; }}
+  .progress > div {{ height:100%; width:0; background:var(--accent); border-radius:99px; }}
+  .progress > div.run {{ width:100%; transition:width 20s linear; }}
+  @media (max-aspect-ratio:1/1) {{ .slide.with-img {{ flex-direction:column; }} .slide-img {{ width:100%; height:38vh; }} .slide-text {{ padding:24px 6vw 110px; }} }}
+</style>
+</head>
+<body>
+<div class="topbar"><b>Sápmi <span>dál</span></b><span id="clock"></span></div>
+<div id="slides"></div>
+<div class="bottom"><div class="counter" id="counter"></div><div class="progress"><div id="bar"></div></div></div>
+<script>
+const SAKER = {data};
+const SEK = 20;
+const slidesEl = document.getElementById('slides');
+let idx = 0, timer = null;
+SAKER.forEach((s, n) => {{
+  const el = document.createElement('article');
+  el.className = 'slide' + (s.i ? ' with-img' : '');
+  const badgeKey = s.s.split()[0].toLowerCase();
+  const dt = new Date(s.p);
+  el.innerHTML =
+    (s.i ? `<img class="slide-img" src="${{s.i.replace(/"/g, '&quot;')}}" alt="" onerror="this.remove()">` : '') +
+    `<div class="slide-text"><span class="badge badge-${{badgeKey}}">${{s.s}}</span>` +
+    `<h1>${{s.t.replace(/</g, '&lt;')}}</h1><p class="desc">${{(s.d || '').replace(/</g, '&lt;')}}</p>` +
+    `<time>${{dt.toLocaleString('nb-NO', {{dateStyle:'short', timeStyle:'short'}})}}</time></div>`;
+  slidesEl.appendChild(el);
+}});
+const slides = slidesEl.children;
+function show(n) {{
+  idx = (n + SAKER.length) % SAKER.length;
+  for (let k = 0; k < slides.length; k++) slides[k].classList.toggle('active', k === idx);
+  document.getElementById('counter').textContent = (idx + 1) + ' / ' + SAKER.length;
+  const bar = document.getElementById('bar');
+  bar.classList.remove('run'); void bar.offsetWidth;
+  bar.classList.add('run');
+  clearTimeout(timer);
+  timer = setTimeout(() => show(idx + 1), SEK * 1000);
+}}
+function tick() {{ document.getElementById('clock').textContent = new Date().toLocaleTimeString('nb-NO', {{hour:'2-digit', minute:'2-digit'}}); }}
+tick(); setInterval(tick, 10000);
+document.addEventListener('click', () => show(idx + 1));
+document.addEventListener('keydown', e => {{
+  if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'Enter') show(idx + 1);
+  if (e.key === 'ArrowLeft') show(idx - 1);
+}});
+if (!SAKER.length) document.body.innerHTML = '<p style="padding:40px;font-size:2rem">Ingen nyheter ennå – prøv igjen snart.</p>';
+else show(0);
+</script>
+</body>
+</html>'''
+
 def build():
     all_items, status = [], []
     for name, fn in SOURCES:
@@ -232,7 +316,7 @@ def build():
 <header>
   <h1>Sápmi <span>dál</span></h1>
   <p>Samske nyheter fra Ávvir, Ságat, NRK Sápmi, Yle Sápmi og SR – samlet kronologisk</p>
-  <div class="counts">{counts} · oppdatert {now}</div>
+  <div class="counts">{counts} · oppdatert {now} · <a href="kiosk.html" style="color:#e0a13c">kiosk-visning</a></div>
 </header>
 <main>
 {cards}
@@ -248,7 +332,9 @@ def build():
     with open(OUT_JSON, "w", encoding="utf-8") as f:
         json.dump({"oppdatert": now, "kilder": [{"navn": n, "antall": c, "feil": s} for n, c, s in status],
                    "saker": json_items}, f, ensure_ascii=False, indent=1)
-    print(f"Bygget {len(all_items)} saker -> {OUT} og {OUT_JSON}")
+    with open(OUT_KIOSK, "w", encoding="utf-8") as f:
+        f.write(kiosk_page(json_items[:20], now))
+    print(f"Bygget {len(all_items)} saker -> {OUT}, {OUT_JSON} og {OUT_KIOSK}")
     for n, c, s in status:
         print(f"  {n}: {c}" + (f"  ({s})" if s else ""))
 
