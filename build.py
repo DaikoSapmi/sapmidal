@@ -194,7 +194,8 @@ def kiosk_page(items, now):
   :root {{ --bg:#0e1116; --text:#f2f5fa; --muted:#aab4c2; --accent:#c31e2a; }}
   * {{ box-sizing:border-box; }}
   html, body {{ height:100%; }}
-  body {{ margin:0; font-family:'IBM Plex Sans',-apple-system,'Segoe UI',Roboto,Arial,sans-serif; background:var(--bg); color:var(--text); overflow:hidden; cursor:none; }}
+  html, body, * {{ cursor:none !important; }}
+  body {{ margin:0; font-family:'IBM Plex Sans',-apple-system,'Segoe UI',Roboto,Arial,sans-serif; background:var(--bg); color:var(--text); overflow:hidden; }}
   .topbar {{ position:fixed; top:0; left:0; right:0; display:flex; justify-content:space-between; align-items:center; padding:18px 32px; font-size:clamp(1rem,2vw,1.6rem); color:var(--muted); z-index:5; }}
   .topbar b {{ color:var(--text); font-weight:700; }}
   .topbar b span {{ color:var(--accent); }}
