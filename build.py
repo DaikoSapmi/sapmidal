@@ -237,7 +237,7 @@ def build():
 <main>
 {cards}
 </main>
-<footer>Lenkene fører til originalartiklene. Bygd lokalt fra åpne RSS-strømmer.</footer>
+<footer>Lenkene fører til originalartiklene. Bygd lokalt fra åpne RSS-strømmer.<br>Sist oppdatert: {now}</footer>
 </body>
 </html>'''
     with open(OUT, "w", encoding="utf-8") as f:
