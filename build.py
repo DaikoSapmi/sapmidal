@@ -203,7 +203,11 @@ def kiosk_page(items, now):
   .slide.active {{ opacity:1; }}
   .slide.with-img {{ flex-direction:row; }}
   .slide-img {{ width:42%; object-fit:cover; flex-shrink:0; }}
-  .slide-text {{ flex:1; display:flex; flex-direction:column; justify-content:center; padding:80px 6vw 90px; gap:2.2vh; overflow:hidden; }}
+  .slide-text {{ flex:1; display:flex; flex-direction:column; justify-content:flex-start; padding:80px 6vw 90px; gap:2.2vh; overflow:hidden; }}
+  /* Safe centering: auto-marginal sentrerer når teksten er kort, men kollapser til 0 når den er for høy,
+     slik at overskriften aldri skjæres bort over toppen av skjermen (16:9-problemet). */
+  .slide-text > :first-child {{ margin-top:auto; }}
+  .slide-text > :last-child {{ margin-bottom:auto; }}
   .badge {{ align-self:flex-start; padding:6px 20px; border-radius:99px; font-weight:700; font-size:clamp(1rem,2vw,1.7rem); color:#fff; }}
   .badge-ávvir {{ background:#1f7a4d; }} .badge-ságat {{ background:#b3541e; }} .badge-yle {{ background:#2568b3; }} .badge-nrk {{ background:#c31e2a; }} .badge-sr {{ background:#6d3fb3; }}
   .kiosk-headline {{ font-family:'IBM Plex Sans',sans-serif; font-weight:700; font-size:3.7vw; line-height:1.12; letter-spacing:-.015em; color:#FFFFFF; margin:0 0 .55em; }}
@@ -241,18 +245,32 @@ SAKER.forEach((s, n) => {{
 }});
 const slides = slidesEl.children;
 function fit(el) {{
-  const ing = el.querySelector('.kiosk-ingress');
-  if (!ing) return;
+  const txt = el.querySelector('.slide-text');
+  const ing = txt && txt.querySelector('.kiosk-ingress');
+  const head = txt && txt.querySelector('.kiosk-headline');
+  if (!txt || !ing) return;
   ing.style.fontSize = '';
+  if (head) head.style.fontSize = '';
   let size = parseFloat(getComputedStyle(ing).fontSize);
-  while (el.scrollHeight > el.clientHeight + 2 && size > 13) {{
-    size *= 0.95;
-    ing.style.fontSize = size + 'px';
+  let hsize = head ? parseFloat(getComputedStyle(head).fontSize) : 0;
+  // Mål på selve tekstkolonnen (overflow:hidden), ikke .slide, ellers oppdages ikke overflyt.
+  let guard = 0;
+  while (guard++ < 200 && txt.scrollHeight > txt.clientHeight + 2) {{
+    // Krymp ingress først; når den er liten nok, krymp overskriften.
+    if (size > 14) {{
+      size *= 0.95;
+      ing.style.fontSize = size + 'px';
+    }} else if (hsize > 14 && head) {{
+      hsize *= 0.95;
+      head.style.fontSize = hsize + 'px';
+    }} else break;
   }}
 }}
 function fitAll() {{ for (const el of slides) fit(el); }}
 window.addEventListener('resize', fitAll);
 window.addEventListener('load', () => setTimeout(fitAll, 200));
+// Webfontene endrer tekstens høyde etter last – kjør tilpasningen på nytt når fontene er klare.
+if (document.fonts && document.fonts.ready) {{ document.fonts.ready.then(() => setTimeout(fitAll, 100)); }}
 function show(n) {{
   idx = (n + SAKER.length) % SAKER.length;
   for (let k = 0; k < slides.length; k++) slides[k].classList.toggle('active', k === idx);
