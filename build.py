@@ -77,6 +77,19 @@ def fetch_nordsalten():
     for i in items:
         i["source"] = "NordSalten"
         i["url_home"] = "https://nordsalten.no"
+        # NordSaltens pubDate er et batch-tidsstempel fra utgivelsen – ikke det faktiske
+        # publiseringstidspunktet. Det ekte tidspunktet ligger i lenkens ?date=DD.MM-HH:MM.
+        m = re.search(r"\?date=(\d{2})\.(\d{2})-(\d{2}):(\d{2})", i["link"])
+        if m:
+            ref = i["dt"]  # bruk pubDate som referanse for år og tidssone
+            if ref is not None:
+                d, mo, h, mi = map(int, m.groups())
+                try:
+                    i["dt"] = ref.replace(month=mo, day=d, hour=h, minute=mi, second=0, microsecond=0)
+                except ValueError:
+                    pass
+        # ?date= er kun et cache-param – fjern det fra lenken som vises.
+        i["link"] = re.sub(r"\?date=.*$", "", i["link"])
     return items
 
 def fetch_yle():
