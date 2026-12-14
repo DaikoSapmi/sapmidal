@@ -71,6 +71,14 @@ def fetch_sagat():
         i["url_home"] = "https://www.sagat.no"
     return items
 
+def fetch_nordsalten():
+    items = parse_rss(get("https://nordsalten.no/rss"))
+    items = items[:20]  # maks 20 saker fra NordSalten Avis
+    for i in items:
+        i["source"] = "NordSalten"
+        i["url_home"] = "https://nordsalten.no"
+    return items
+
 def fetch_yle():
     items = parse_rss(get("https://yle.fi/rss/sapmi"))
     for i in items:
@@ -154,8 +162,8 @@ def fetch_sr():
         i["url_home"] = "https://www.sverigesradio.se/sameradion"
     return items
 
-SOURCES = [("Ávvir", fetch_avvir), ("Ságat", fetch_sagat), ("Yle Sápmi", fetch_yle),
-           ("NRK Sápmi", fetch_nrk), ("SR", fetch_sr)]
+SOURCES = [("Ávvir", fetch_avvir), ("Ságat", fetch_sagat), ("NordSalten", fetch_nordsalten),
+           ("Yle Sápmi", fetch_yle), ("NRK Sápmi", fetch_nrk), ("SR", fetch_sr)]
 
 def esc(s):
     return html.escape(s or "", quote=True)
@@ -176,7 +184,7 @@ def card(i):
 </a>'''
 
 def kiosk_page(items, now):
-    """Fullskjerm-kioskvisning: de 20 siste nyhetene, én om gangen, 30 sek/stykke."""
+    """Fullskjerm-kioskvisning: de 25 siste nyhetene, én om gangen, 30 sek/stykke."""
     data = json.dumps([{"t": i["title"], "l": i["link"], "d": i.get("desc", ""),
                         "i": i.get("img", ""), "s": i["source"], "p": i["published"]} for i in items],
                       ensure_ascii=False)
@@ -209,7 +217,7 @@ def kiosk_page(items, now):
   .slide-text > :first-child {{ margin-top:auto; }}
   .slide-text > :last-child {{ margin-bottom:auto; }}
   .badge {{ align-self:flex-start; padding:6px 20px; border-radius:99px; font-weight:700; font-size:clamp(1rem,2vw,1.7rem); color:#fff; }}
-  .badge-ávvir {{ background:#1f7a4d; }} .badge-ságat {{ background:#b3541e; }} .badge-yle {{ background:#2568b3; }} .badge-nrk {{ background:#c31e2a; }} .badge-sr {{ background:#6d3fb3; }}
+  .badge-ávvir {{ background:#1f7a4d; }} .badge-ságat {{ background:#b3541e; }} .badge-nordsalten {{ background:#0f7d8c; }} .badge-yle {{ background:#2568b3; }} .badge-nrk {{ background:#c31e2a; }} .badge-sr {{ background:#6d3fb3; }}
   .kiosk-headline {{ font-family:'IBM Plex Sans',sans-serif; font-weight:700; font-size:3.7vw; line-height:1.12; letter-spacing:-.015em; color:#FFFFFF; margin:0 0 .55em; }}
   .kiosk-ingress {{ font-family:'IBM Plex Sans',sans-serif; font-weight:500; font-size:2.2vw; line-height:1.42; letter-spacing:.012em; color:rgba(255,255,255,.90); max-width:42ch; overflow-wrap:break-word; }}
   .kiosk-meta {{ font-family:'IBM Plex Sans',sans-serif; font-weight:500; font-size:1.3vw; color:rgba(255,255,255,.65); }}
@@ -343,6 +351,7 @@ def build():
   .badge-ávvir {{ background:#1f7a4d; }}
   .badge-ságat {{ background:#b3541e; }}
   .badge-yle {{ background:#2568b3; }}
+  .badge-nordsalten {{ background:#0f7d8c; }}
   .badge-nrk {{ background:#c31e2a; }}
   .badge-sr {{ background:#6d3fb3; }}
   h2 {{ margin:0 0 6px; font-size:1.08rem; line-height:1.35; }}
@@ -354,7 +363,7 @@ def build():
 <body>
 <header>
   <h1>Sápmi <span>dál</span></h1>
-  <p>Samske nyheter fra Ávvir, Ságat, NRK Sápmi, Yle Sápmi og SR – samlet kronologisk</p>
+  <p>Samske nyheter fra Ávvir, Ságat, NordSalten Avis, NRK Sápmi, Yle Sápmi og SR – samlet kronologisk</p>
   <div class="counts">{counts} · oppdatert {now} · <a href="kiosk.html" style="color:#e0a13c">kiosk-visning</a></div>
 </header>
 <main>
@@ -379,7 +388,7 @@ def build():
         json.dump({"oppdatert": now, "kilder": [{"navn": n, "antall": c, "feil": s} for n, c, s in status],
                    "saker": json_items}, f, ensure_ascii=False, indent=1)
     with open(OUT_KIOSK, "w", encoding="utf-8") as f:
-        f.write(kiosk_page(json_items[:20], now))
+        f.write(kiosk_page(json_items[:25], now))
     print(f"Bygget {len(all_items)} saker -> {OUT}, {OUT_JSON} og {OUT_KIOSK}")
     for n, c, s in status:
         print(f"  {n}: {c}" + (f"  ({s})" if s else ""))
