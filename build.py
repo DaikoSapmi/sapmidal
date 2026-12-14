@@ -74,22 +74,29 @@ def fetch_sagat():
 def fetch_nordsalten():
     items = parse_rss(get("https://nordsalten.no/rss"))
     items = items[:20]  # maks 20 saker fra NordSalten Avis
+    #Samle inn faktiske publiseringstider (HH:MM) fra forsiden, per artikkel-lenke.
+    tider = {}
+    try:
+        front = get("https://nordsalten.no/", timeout=20).decode("utf-8", "ignore")
+        for href, clock in re.findall(r'href="(/[a-z0-9\-]+)"><span class="subtitle news-feed-time[^"]*">(\d{2}:\d{2})</span>', front):
+            tider.setdefault(href, clock)
+    except Exception:
+        pass
     for i in items:
         i["source"] = "NordSalten"
         i["url_home"] = "https://nordsalten.no"
-        # NordSaltens pubDate er et batch-tidsstempel fra utgivelsen – ikke det faktiske
-        # publiseringstidspunktet. Det ekte tidspunktet ligger i lenkens ?date=DD.MM-HH:MM.
-        m = re.search(r"\?date=(\d{2})\.(\d{2})-(\d{2}):(\d{2})", i["link"])
-        if m:
-            ref = i["dt"]  # bruk pubDate som referanse for år og tidssone
-            if ref is not None:
-                d, mo, h, mi = map(int, m.groups())
-                try:
-                    i["dt"] = ref.replace(month=mo, day=d, hour=h, minute=mi, second=0, microsecond=0)
-                except ValueError:
-                    pass
-        # ?date= er kun et cache-param – fjern det fra lenken som vises.
-        i["link"] = re.sub(r"\?date=.*$", "", i["link"])
+        # Verken pubDate eller ?date=-parameteren i RSS-en er pålitelig: begge er
+        # batch-tidsstempler fra utgivelsen. Det faktiske publiseringstidspunktet
+        # (HH:MM) står på forsiden per artikkel-lenke, derfor skrapes den her.
+        i["link"] = i["link"].split("?")[0]  # ?date= er kun en cache-buster
+        clock = tider.get("/" + re.sub(r"^https?://nordsalten\.no/", "", i["link"]))
+        ref = i["dt"]
+        if clock and ref is not None:
+            h, m = map(int, clock.split(":"))
+            try:
+                i["dt"] = ref.replace(hour=h, minute=m, second=0, microsecond=0)
+            except ValueError:
+                pass
     return items
 
 def fetch_yle():
