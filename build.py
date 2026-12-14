@@ -270,8 +270,11 @@ document.addEventListener('keydown', e => {{
   if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'Enter') show(idx + 1);
   if (e.key === 'ArrowLeft') show(idx - 1);
 }});
-if (!SAKER.length) document.body.innerHTML = '<p style="padding:40px;font-size:2rem">Ingen nyheter ennå – prøv igjen snart.</p>';
-else show(0);
+if (!SAKER.length) {{
+  // Tom bygging (midlertidig nettverks-/RSS-feil): last inn på nytt om 5 minutter i stedet for å bli stående tom.
+  document.body.innerHTML = '<p style="padding:40px;font-size:2rem">Ingen nyheter ennå – prøver igjen om 5 minutter …</p>';
+  setTimeout(() => location.reload(), 5 * 60 * 1000);
+}} else show(0);
 </script>
 </body>
 </html>'''
@@ -342,6 +345,13 @@ def build():
 <footer>Lenkene fører til originalartiklene. Bygd lokalt fra åpne RSS-strømmer.<br>Sist oppdatert: {now}</footer>
 </body>
 </html>'''
+    # Feilsikkerhet: skriv aldri over eksisterende utgave med en tom bygging
+    # (midlertidig RSS-/nettvikfeil). Behold da den forrige, gyldige filen.
+    if not all_items and (os.path.exists(OUT) or os.path.exists(OUT_KIOSK)):
+        print("  Advarsel: 0 saker hentet – beholder forrige utgave av index.html/kiosk.html/nyheter.json")
+        for n, c, s in status:
+            print(f"  {n}: {c}" + (f"  ({s})" if s else ""))
+        return
     with open(OUT, "w", encoding="utf-8") as f:
         f.write(page)
     json_items = [{"title": i["title"], "link": i["link"], "desc": i.get("desc", ""),
