@@ -201,15 +201,17 @@ def mirror_images(items):
             except Exception:
                 continue
         i["img_local"] = rel
-    # Rydd opp i gamle speilbilder som ikke lengers er i bruk.
-    keep = {i.get("img_local") for i in items}
-    keep.discard(None)
+    # Rydd kun opp i gamle speilbilder som er eldre enn 24 timer: en kioskside som
+    # allerede er lastet inn på TV-en kan peke på filer fra en tidligere bygging,
+    # og de skal ikke slettes mens den kjører.
+    cutoff = time.time() - 24 * 3600
     for fn in os.listdir(img_dir):
-        if f"{IMG_DIR}/{fn}" not in keep:
-            try:
-                os.remove(os.path.join(img_dir, fn))
-            except OSError:
-                pass
+        p = os.path.join(img_dir, fn)
+        try:
+            if os.path.getmtime(p) < cutoff:
+                os.remove(p)
+        except OSError:
+            pass
 
 def card(i):
     dt = i["dt"]
@@ -290,11 +292,12 @@ SAKER.forEach((s, n) => {{
   el.className = 'slide' + (s.i ? ' with-img' : '');
   const badgeKey = s.s.split()[0].toLowerCase();
   const dt = new Date(s.p);
-  // Bildefall: lastes først når lysbildet vises (og ett forut), ellers fjernes de igjen,
-  // slik at TV-nettleseren ikke mister bilder når den har kjørt i et par timer.
-  // data-fallback peker på original-URLen hvis den lokale speilingen mangler.
+  // Bildefall: lastes først når lysbildet vises (og ett forut). Hvis bildet ikke
+  // lar seg laste (verken lokalt eller eksternt) fjernes brikken HE LT og
+  // with-img-klassen, ellers blir det stående et tomt/svart felt på 42 % av
+  // skjermen der bildet skulle vært.
   el.innerHTML =
-    (s.i ? `<img class="slide-img" data-src="${{s.i.replace(/"/g, '&quot;')}}" ${{s.f ? `data-fallback="${{s.f.replace(/"/g, '&quot;')}}"` : ''}} alt="" onerror="if(this.dataset.fallback&&this.getAttribute('src')!==this.dataset.fallback){{this.src=this.dataset.fallback}}else{{this.removeAttribute('src')}}">` : '') +
+    (s.i ? `<img class="slide-img" data-src="${{s.i.replace(/"/g, '&quot;')}}" ${{s.f ? `data-fallback="${{s.f.replace(/"/g, '&quot;')}}"` : ''}} alt="" onerror="if(this.dataset.fallback&&this.getAttribute('src')!==this.dataset.fallback){{this.src=this.dataset.fallback}}else{{const sl=this.closest('.slide');sl.classList.remove('with-img');this.remove();if(window.fit)fit(sl)}}">` : '') +
     `<div class="slide-text"><span class="badge badge-${{badgeKey}}">${{s.s}}</span>` +
     `<h1 class="kiosk-headline">${{s.t.replace(/</g, '&lt;')}}</h1><p class="kiosk-ingress">${{(s.d || '').replace(/</g, '&lt;')}}</p>` +
     `<div class="kiosk-meta">${{dt.toLocaleString('nb-NO', {{dateStyle:'short', timeStyle:'short'}})}}</div></div>`;
@@ -323,6 +326,7 @@ function fit(el) {{
     }} else break;
   }}
 }}
+window.fit = fit;
 function fitAll() {{ for (const el of slides) fit(el); }}
 window.addEventListener('resize', fitAll);
 window.addEventListener('load', () => setTimeout(fitAll, 200));
