@@ -74,7 +74,7 @@ def fetch_sagat():
 
 def fetch_nordsalten():
     items = parse_rss(get("https://nordsalten.no/rss"))
-    items = items[:20]  # maks 20 saker fra NordSalten Avis
+    items = items[:2]  # maks 2 saker: RSS-en fra nordsalten.no overbefolker ellers feeden/karusellen
     for i in items:
         i["source"] = "NordSalten"
         i["url_home"] = "https://nordsalten.no"
