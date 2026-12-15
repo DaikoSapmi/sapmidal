@@ -255,6 +255,7 @@ def kiosk_page(items, now):
   .topbar {{ position:fixed; top:0; left:0; right:0; display:flex; justify-content:space-between; align-items:center; padding:18px 32px; font-size:clamp(1rem,2vw,1.6rem); color:var(--muted); z-index:5; }}
   .topbar b {{ color:var(--text); font-weight:700; }}
   .topbar b span {{ color:var(--accent); }}
+  .topbar #clock {{ font-size:clamp(1.6rem,3.2vw,2.8rem); font-weight:700; color:var(--text); font-variant-numeric:tabular-nums; }}
   .slide {{ position:absolute; inset:0; display:flex; opacity:0; transition:opacity .6s ease; pointer-events:none; }}
   .slide.active {{ opacity:1; }}
   .slide.with-img {{ flex-direction:row; }}
