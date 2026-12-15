@@ -2,8 +2,9 @@
 # -*- coding: utf-8 -*-
 """Henter RSS/nyheter fra samiske redaksjoner, sortert kronologisk, og bygger
 ferdig HTML (index.html) og JSON (nyheter.json)."""
-import re, html, json, os, sys, time
+import re, html, json, os, sys, time, hashlib
 import urllib.request
+from urllib.parse import urlsplit
 import xml.etree.ElementTree as ET
 from email.utils import parsedate_to_datetime
 from datetime import datetime, timezone
@@ -188,12 +189,53 @@ SOURCES = [("Ávvir", fetch_avvir), ("Ságat", fetch_sagat), ("NordSalten", fetc
 def esc(s):
     return html.escape(s or "", quote=True)
 
+IMG_DIR = "img"
+
+def mirror_images(items):
+    """Hent bildene lokalt (OUT_DIR/img/) slik at kiosk- og indeksvisningen ikke
+    avhenger av eksterne CDN-er som kan rate-begrense eller blokkere hytlinkinger,
+    og ikke mistes når TV-nettleseren har kjørt i et par timer. Ved feil beholdes
+    original-URLen som fallback."""
+    img_dir = os.path.join(OUT_DIR, IMG_DIR)
+    os.makedirs(img_dir, exist_ok=True)
+    for i in items:
+        url = i.get("img") or ""
+        if not url.startswith("http"):
+            continue
+        suffix = os.path.splitext(urlsplit(url).path)[1].lower()
+        ext = re.sub(r"[^.a-z0-9]", "", suffix)[:6] or ".jpg"
+        if not ext.startswith("."):
+            ext = "." + ext
+        name = hashlib.sha1(url.encode()).hexdigest()[:20] + ext
+        local = os.path.join(img_dir, name)
+        rel = f"{IMG_DIR}/{name}"
+        if not (os.path.exists(local) and os.path.getsize(local) > 100):
+            try:
+                data = get(url, timeout=10)
+                if not data or len(data) > 5_000_000:
+                    continue
+                with open(local, "wb") as f:
+                    f.write(data)
+            except Exception:
+                continue
+        i["img_local"] = rel
+    # Rydd opp i gamle speilbilder som ikke lengers er i bruk.
+    keep = {i.get("img_local") for i in items}
+    keep.discard(None)
+    for fn in os.listdir(img_dir):
+        if f"{IMG_DIR}/{fn}" not in keep:
+            try:
+                os.remove(os.path.join(img_dir, fn))
+            except OSError:
+                pass
+
 def card(i):
     dt = i["dt"]
     local = dt.astimezone()
     tstr = local.strftime("%d.%m.%Y kl. %H:%M")
     iso = dt.isoformat()
-    img = f'<img class="card-img" src="{esc(i["img"])}" alt="" loading="lazy" onerror="this.closest(\'.card\').classList.add(\'no-img\');this.remove()">' if i.get("img") else ""
+    src = i.get("img_local") or i.get("img") or ""
+    img = f'<img class="card-img" src="{esc(src)}" alt="" loading="lazy" onerror="this.closest(\'.card\').classList.add(\'no-img\');this.remove()">' if src else ""
     return f'''<a class="card" href="{esc(i["link"])}" target="_blank" rel="noopener">
   {img}
   <div class="card-body">
@@ -206,7 +248,9 @@ def card(i):
 def kiosk_page(items, now):
     """Fullskjerm-kioskvisning: de 25 siste nyhetene, én om gangen, 30 sek/stykke."""
     data = json.dumps([{"t": i["title"], "l": i["link"], "d": i.get("desc", ""),
-                        "i": i.get("img", ""), "s": i["source"], "p": i["published"]} for i in items],
+                        "i": i.get("img_local") or i.get("img", ""),
+                        "f": i.get("img", "") if i.get("img_local") else "",
+                        "s": i["source"], "p": i["published"]} for i in items],
                       ensure_ascii=False)
     return f'''<!doctype html>
 <html lang="se">
@@ -264,8 +308,11 @@ SAKER.forEach((s, n) => {{
   el.className = 'slide' + (s.i ? ' with-img' : '');
   const badgeKey = s.s.split()[0].toLowerCase();
   const dt = new Date(s.p);
+  // Bildefall: lastes først når lysbildet vises (og ett forut), ellers fjernes de igjen,
+  // slik at TV-nettleseren ikke mister bilder når den har kjørt i et par timer.
+  // data-fallback peker på original-URLen hvis den lokale speilingen mangler.
   el.innerHTML =
-    (s.i ? `<img class="slide-img" src="${{s.i.replace(/"/g, '&quot;')}}" alt="" onerror="this.remove()">` : '') +
+    (s.i ? `<img class="slide-img" data-src="${{s.i.replace(/"/g, '&quot;')}}" ${{s.f ? `data-fallback="${{s.f.replace(/"/g, '&quot;')}}"` : ''}} alt="" onerror="if(this.dataset.fallback&&this.getAttribute('src')!==this.dataset.fallback){{this.src=this.dataset.fallback}}else{{this.removeAttribute('src')}}">` : '') +
     `<div class="slide-text"><span class="badge badge-${{badgeKey}}">${{s.s}}</span>` +
     `<h1 class="kiosk-headline">${{s.t.replace(/</g, '&lt;')}}</h1><p class="kiosk-ingress">${{(s.d || '').replace(/</g, '&lt;')}}</p>` +
     `<div class="kiosk-meta">${{dt.toLocaleString('nb-NO', {{dateStyle:'short', timeStyle:'short'}})}}</div></div>`;
@@ -301,7 +348,14 @@ window.addEventListener('load', () => setTimeout(fitAll, 200));
 if (document.fonts && document.fonts.ready) {{ document.fonts.ready.then(() => setTimeout(fitAll, 100)); }}
 function show(n) {{
   idx = (n + SAKER.length) % SAKER.length;
-  for (let k = 0; k < slides.length; k++) slides[k].classList.toggle('active', k === idx);
+  for (let k = 0; k < slides.length; k++) {{
+    slides[k].classList.toggle('active', k === idx);
+    const im = slides[k].querySelector('img.slide-img');
+    if (!im) continue;
+    const near = (k === idx) || (k === (idx + 1) % SAKER.length);
+    if (near && !im.getAttribute('src')) im.src = im.dataset.src;
+    if (!near && im.getAttribute('src')) im.removeAttribute('src');
+  }}
   document.getElementById('counter').textContent = (idx + 1) + ' / ' + SAKER.length;
   const bar = document.getElementById('bar');
   bar.classList.remove('run'); void bar.offsetWidth;
@@ -339,6 +393,7 @@ def build():
             status.append((name, 0, str(e)[:80]))
     all_items = [i for i in all_items if i.get("dt")]
     all_items.sort(key=lambda i: i["dt"], reverse=True)
+    mirror_images(all_items)
 
     now = datetime.now().astimezone().strftime("%d.%m.%Y %H:%M")
     counts = " · ".join(f"<b>{esc(n)}</b>: {c}" + (f" <span class='warn'>({esc(s)})</span>" if s else "") for n, c, s in status)
@@ -402,7 +457,7 @@ def build():
     with open(OUT, "w", encoding="utf-8") as f:
         f.write(page)
     json_items = [{"title": i["title"], "link": i["link"], "desc": i.get("desc", ""),
-                   "img": i.get("img", ""), "source": i["source"],
+                   "img": i.get("img", ""), "img_local": i.get("img_local", ""), "source": i["source"],
                    "published": i["dt"].astimezone().isoformat()} for i in all_items]
     with open(OUT_JSON, "w", encoding="utf-8") as f:
         json.dump({"oppdatert": now, "kilder": [{"navn": n, "antall": c, "feil": s} for n, c, s in status],
