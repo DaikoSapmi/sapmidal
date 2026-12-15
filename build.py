@@ -75,29 +75,11 @@ def fetch_sagat():
 def fetch_nordsalten():
     items = parse_rss(get("https://nordsalten.no/rss"))
     items = items[:20]  # maks 20 saker fra NordSalten Avis
-    #Samle inn faktiske publiseringstider (HH:MM) fra forsiden, per artikkel-lenke.
-    tider = {}
-    try:
-        front = get("https://nordsalten.no/", timeout=20).decode("utf-8", "ignore")
-        for href, clock in re.findall(r'href="(/[a-z0-9\-]+)"><span class="subtitle news-feed-time[^"]*">(\d{2}:\d{2})</span>', front):
-            tider.setdefault(href, clock)
-    except Exception:
-        pass
     for i in items:
         i["source"] = "NordSalten"
         i["url_home"] = "https://nordsalten.no"
-        # Verken pubDate eller ?date=-parameteren i RSS-en er pålitelig: begge er
-        # batch-tidsstempler fra utgivelsen. Det faktiske publiseringstidspunktet
-        # (HH:MM) står på forsiden per artikkel-lenke, derfor skrapes den her.
+        # Dato og tid kommer rett fra RSSens pubDate – ingen ekstra skraping.
         i["link"] = i["link"].split("?")[0]  # ?date= er kun en cache-buster
-        clock = tider.get("/" + re.sub(r"^https?://nordsalten\.no/", "", i["link"]))
-        ref = i["dt"]
-        if clock and ref is not None:
-            h, m = map(int, clock.split(":"))
-            try:
-                i["dt"] = ref.replace(hour=h, minute=m, second=0, microsecond=0)
-            except ValueError:
-                pass
     return items
 
 def fetch_yle():
